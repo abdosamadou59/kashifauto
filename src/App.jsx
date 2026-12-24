@@ -6,7 +6,6 @@ import {
   RefreshCw, ShieldAlert, ShieldCheck, Square, TriangleAlert, Upload, User,
   Wallet, Wrench, X, XCircle
 } from 'lucide-react';
-import { authClient } from './lib/auth-client.js';
 import { dashboardWarnings, faults } from './data/faults.js';
 
 const categories = [
@@ -21,6 +20,10 @@ async function readJson(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || data.message || 'تعذر إتمام الطلب.');
   return data;
+}
+
+async function getAuthClient() {
+  return (await import('./lib/auth-client.js')).authClient;
 }
 
 function Logo({ small = false }) {
@@ -109,10 +112,19 @@ function App() {
   useEffect(() => {
     const onPop = () => { setPath(window.location.pathname); setMobileMenu(false); };
     window.addEventListener('popstate', onPop);
-    fetch('/api/setup-status').then((r) => r.json()).then(setSetup).catch(() => setSetup({}));
     loadSession();
     return () => window.removeEventListener('popstate', onPop);
   }, [loadSession]);
+
+  useEffect(() => {
+    if (path !== '/login' && path !== '/admin') return undefined;
+    let active = true;
+    fetch('/api/setup-status')
+      .then((response) => response.json())
+      .then((data) => { if (active) setSetup(data); })
+      .catch(() => { if (active) setSetup({}); });
+    return () => { active = false; };
+  }, [path]);
 
   useEffect(() => {
     if (!reportId) {
@@ -201,6 +213,7 @@ function App() {
     setBusy(true);
     setToast('');
     try {
+      const authClient = await getAuthClient();
       const result = await authClient.emailOtp.sendVerificationOtp({ email: loginEmail.trim(), type: 'sign-in' });
       if (result.error) throw new Error(result.error.message || 'تعذر إرسال الرمز.');
       setLoginSent(true);
@@ -214,6 +227,7 @@ function App() {
     setBusy(true);
     setToast('');
     try {
+      const authClient = await getAuthClient();
       const result = await authClient.signIn.emailOtp({ email: loginEmail.trim(), otp: loginCode.trim() });
       if (result.error) throw new Error(result.error.message || 'الرمز غير صحيح أو انتهت صلاحيته.');
       await loadSession();
@@ -224,7 +238,10 @@ function App() {
   }
 
   async function signOut() {
-    await authClient.signOut().catch(() => {});
+    try {
+      const authClient = await getAuthClient();
+      await authClient.signOut().catch(() => {});
+    } catch {}
     setSession(null);
     setAccount(null);
     setPaymentInstructions(null);

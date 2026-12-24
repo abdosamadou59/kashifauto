@@ -231,6 +231,7 @@ if (process.env.NODE_ENV === 'production') {
   const { dirname, resolve } = await import('node:path');
   const here = dirname(fileURLToPath(import.meta.url));
   const distPath = resolve(here, '../dist');
+  app.use('/assets', express.static(resolve(distPath, 'assets'), { maxAge: '1y', immutable: true }));
   app.use(express.static(distPath, { index: false, maxAge: '1h' }));
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
