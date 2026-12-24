@@ -22,12 +22,13 @@ function previewForFreeUser(result) {
     matches: (result?.matches || []).map(({ id, category, categoryLabel, sound_name_ar, tech, danger_level }) => ({ id, category, categoryLabel, sound_name_ar, tech, danger_level })),
     warning: result?.warning || null,
     safetyNotice: result?.safetyNotice || null,
+    mediaSummary: result?.mediaSummary || '',
     disclaimer: result?.disclaimer || 'هذا تطابق أولي ولا يغني عن فحص مختص.',
     createdAt: result?.createdAt || null
   };
 }
 
-export async function createDiagnosisForUser({ userId, description, category, warningId }, database = pool) {
+export async function createDiagnosisForUser({ userId, description, category, warningId, mediaAnalysis = null }, database = pool) {
   const safeDescription = String(description || '').trim().slice(0, 1200);
   const safeCategory = String(category || 'all');
   const safeWarning = String(warningId || '').slice(0, 32);
@@ -52,7 +53,7 @@ export async function createDiagnosisForUser({ userId, description, category, wa
     if (!accessSource) throw new PaymentRequiredError();
 
     const diagnosisId = randomUUID();
-    const result = buildDiagnosisResult({ description: safeDescription, category: safeCategory, warningId: safeWarning });
+    const result = buildDiagnosisResult({ description: safeDescription, category: safeCategory, warningId: safeWarning, mediaAnalysis });
     await connection.execute(
       `INSERT INTO kashif_diagnoses
         (diagnosis_id, user_id, category, warning_id, description, access_source, result_json)

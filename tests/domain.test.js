@@ -37,9 +37,10 @@ test('فحص توقيع الصور يرفض امتدادًا مزورًا ويق
   assert.equal(validImageSignature(png, 'application/octet-stream'), false);
 });
 
-test('بناء التقرير لا يزعم تحليل الصوت أو الصورة آليًا', () => {
-  const result = buildDiagnosisResult({ description: 'صفير عند الكبح', category: 'brakes' });
-  assert.match(result.disclaimer, /ليس تحليلًا آليًا للصوت أو الصورة/);
+test('بناء التقرير يوضح أن نتيجة تحليل الوسائط احتمالية', () => {
+  const result = buildDiagnosisResult({ description: 'صفير عند الكبح', category: 'brakes', mediaAnalysis: { summary: 'ملاحظة اختبار', transcript: '' } });
+  assert.match(result.disclaimer, /احتماليان/);
+  assert.equal(result.mediaSummary, 'ملاحظة اختبار');
   assert.equal(result.matches[0]?.id, 'brake-squeal');
 });
 

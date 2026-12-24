@@ -4,7 +4,8 @@ import multer from 'multer';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { auth, authConfigured, emailOtpConfigured } from './auth.js';
 import { pool } from './db.js';
-import { allowedCategories, plans, validImageSignature } from './domain.js';
+import { allowedCategories, plans, resolveReportAccess, validImageSignature } from './domain.js';
+import { analyzeMedia, AUDIO_TYPES, IMAGE_TYPES, MAX_AUDIO_BYTES, MAX_IMAGE_BYTES, normalizeAudioType, validAudioSignature } from './media-analysis.js';
 import { createDiagnosisForUser, createPaymentRow, getDiagnosisForUser, getEntitlementForUser, reviewPayment } from './repository.js';
 import { getPrivateObjectUrl, putPrivateObject } from './storage.js';
 import { isWhatsAppConfigured, sendReceiptToOwner } from './whatsapp.js';
@@ -16,6 +17,14 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter(_req, file, callback) {
     callback(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype));
+  }
+});
+const mediaUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_BYTES, files: 2 },
+  fileFilter(_req, file, callback) {
+    const allowed = file.fieldname === 'image' ? IMAGE_TYPES.has(file.mimetype) : AUDIO_TYPES.has(file.mimetype);
+    callback(allowed ? null : new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname), allowed);
   }
 });
 
@@ -104,15 +113,21 @@ app.get('/api/payment-instructions', requireUser, (_req, res) => {
   });
 });
 
-app.post('/api/diagnoses', requireUser, async (req, res, next) => {
+app.post('/api/diagnoses', requireUser, mediaUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'audio', maxCount: 1 }]), async (req, res, next) => {
   try {
     const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
     const category = allowedCategories.has(req.body?.category) ? req.body.category : 'all';
     const warningId = typeof req.body?.warningId === 'string' ? req.body.warningId : '';
-    if (description.length < 3 && !warningId) {
-      return res.status(400).json({ error: 'اكتب وصفًا قصيرًا أو اختر لمبة تحذير أولًا.' });
-    }
-    const diagnosis = await createDiagnosisForUser({ userId: req.user.id, description, category, warningId });
+    const imageFile = req.files?.image?.[0] || null;
+    const audioFile = req.files?.audio?.[0] || null;
+    if (description.length < 3 && !warningId && !imageFile && !audioFile) return res.status(400).json({ error: 'اكتب وصفًا قصيرًا، أو اختر لمبة، أو أرفق صورة/تسجيلًا.' });
+    if (imageFile && (imageFile.size > MAX_IMAGE_BYTES || !validImageSignature(imageFile.buffer, imageFile.mimetype))) return res.status(400).json({ error: 'الصورة غير صالحة أو تتجاوز 8 ميغابايت. ارفع JPG أو PNG أو WebP.' });
+    if (audioFile && (!AUDIO_TYPES.has(audioFile.mimetype) || !validAudioSignature(audioFile.buffer, normalizeAudioType(audioFile.mimetype)))) return res.status(400).json({ error: 'التسجيل ليس بصيغة صوت مدعومة أو إن توقيعه غير صالح.' });
+    const entitlement = await getEntitlementForUser(req.user.id);
+    if (!resolveReportAccess({ free_used: entitlement.freeAvailable ? 0 : 1, report_credits: entitlement.reportCredits, subscription_until: entitlement.subscriptionUntil })) return res.status(402).json({ error: 'لا توجد صلاحية لتقرير جديد. اختر باقة وانتظر اعتماد الدفع.', code: 'payment_required' });
+    const mediaAnalysis = await analyzeMedia({ description, imageFile, audioFile });
+    const combinedDescription = [description, mediaAnalysis.transcript && `تفريغ التسجيل: ${mediaAnalysis.transcript}`].filter(Boolean).join('\n');
+    const diagnosis = await createDiagnosisForUser({ userId: req.user.id, description: combinedDescription, category, warningId, mediaAnalysis });
     res.status(201).json({ diagnosis });
   } catch (error) { next(error); }
 });
@@ -204,7 +219,7 @@ app.use((error, req, res, _next) => {
   const code = error?.code || (status === 500 ? 'internal_error' : 'request_error');
   console.error(`[request] ${req.method} ${req.path} status=${status} code=${code}`);
   if (error instanceof multer.MulterError) {
-    const message = error.code === 'LIMIT_FILE_SIZE' ? 'حجم صورة الإيصال يتجاوز 5 ميغابايت.' : 'تعذر استقبال الملف.';
+    const message = error.code === 'LIMIT_FILE_SIZE' ? 'حجم ملف الوسائط يتجاوز الحد المسموح.' : 'تعذر استقبال الملف. تحقق من نوعه وعدد الملفات.';
     return res.status(400).json({ error: message, code: error.code });
   }
   const safeMessage = status >= 500 ? 'حدث خطأ في الخادم. أعد المحاولة لاحقًا.' : error.message;

@@ -21,7 +21,15 @@ function databaseOptions(rawUrl) {
   };
 
   const sslMode = (url.searchParams.get('ssl-mode') || url.searchParams.get('sslmode') || url.searchParams.get('ssl') || '').toLowerCase();
-  if (['true', '1', 'required', 'require', 'verify-ca', 'verify-identity'].includes(sslMode)) {
+  const remoteHost = !['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+  if (sslMode) {
+    try {
+      const parsedSsl = JSON.parse(url.searchParams.get('ssl-mode') || url.searchParams.get('sslmode') || url.searchParams.get('ssl'));
+      options.ssl = parsedSsl && typeof parsedSsl === 'object' ? parsedSsl : {};
+    } catch {
+      if (['true', '1', 'required', 'require', 'verify-ca', 'verify-identity'].includes(sslMode) || remoteHost) options.ssl = {};
+    }
+  } else if (remoteHost) {
     options.ssl = {};
   }
   return options;

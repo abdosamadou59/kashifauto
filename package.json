@@ -9,7 +9,7 @@
     "build": "vite build",
     "start": "node server/index.js",
     "db:migrate": "node server/migrate.js",
-    "test": "node --test tests/domain.test.js tests/public-catalog.test.js",
+    "test": "node --test tests/domain.test.js tests/public-catalog.test.js tests/media-analysis.test.js",
     "test:db": "node --test tests/db-flow.test.js"
   },
   "dependencies": {

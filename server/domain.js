@@ -58,7 +58,7 @@ export function validImageSignature(buffer, mimeType) {
   return false;
 }
 
-export function buildDiagnosisResult({ description = '', category = 'all', warningId = '' }) {
+export function buildDiagnosisResult({ description = '', category = 'all', warningId = '', mediaAnalysis = null }) {
   const safeCategory = allowedCategories.has(category) ? category : 'all';
   const warning = dashboardWarnings.find((item) => item.id === warningId) || null;
   const matches = matchFaults({ description, category: safeCategory });
@@ -72,7 +72,9 @@ export function buildDiagnosisResult({ description = '', category = 'all', warni
     matches,
     warning,
     safetyNotice,
-    disclaimer: 'هذا تطابق أولي مبني على وصفك واختيارك من مرجع الأعطال، وليس تحليلًا آليًا للصوت أو الصورة ولا تشخيصًا ميكانيكيًا مؤكدًا.',
+    mediaSummary: typeof mediaAnalysis?.summary === 'string' ? mediaAnalysis.summary.slice(0, 1600) : '',
+    transcript: typeof mediaAnalysis?.transcript === 'string' ? mediaAnalysis.transcript.slice(0, 2400) : '',
+    disclaimer: 'تحليل الوسائط والمطابقة احتماليان وإرشاديان ولا يغنيان عن فحص مختص. قد تخطئ النماذج أو لا تلتقط كل تفاصيل الصوت والصورة.',
     createdAt: new Date().toISOString()
   };
 }
