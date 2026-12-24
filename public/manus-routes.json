@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"كاشف العطل"},{"path":"/login","title":"تسجيل الدخول"},{"path":"/app","title":"الرئيسية"},{"path":"/diagnose","title":"التشخيص"},{"path":"/library","title":"مرجع الأعطال"},{"path":"/report/:id","title":"تقرير التشخيص"},{"path":"/payments","title":"الدفع"},{"path":"/admin","title":"مراجعة طلبات الدفع"}]}
